@@ -1,0 +1,11 @@
+{
+	"title": "Crafter Connector",
+	"type": "servercontent",
+	"tags": ["roleplay", "build"],
+	"ignore": [
+		"spec/*",
+		"ci/*",
+		".busted",
+		"*.md"
+	]
+}

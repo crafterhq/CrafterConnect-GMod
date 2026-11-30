@@ -1,0 +1,8 @@
+-- busted configuration: run from gmod/ (CI: ci/test.sh)
+return {
+	default = {
+		ROOT = { "spec" },
+		pattern = "_spec",
+		lpath = "spec/?.lua;spec/?/init.lua",
+	},
+}
