@@ -1,5 +1,5 @@
--- Connector-side variables (backend game-connectors.md section 5): {player_id}, {steamid64}, {username},
--- {player_name}, {userid}. One pass, unknown tokens are left as they are, unsafe values are rejected.
+-- Connector-side variables (backend game-connectors.md section 5): {player_id}, {steamid64}, {steamid},
+-- {username}, {player_name}, {userid}. One pass, unknown tokens are left as they are, unsafe values are rejected.
 -- Same rules as CommandTemplate in shared/Crafter.Connectors.Core.
 return function(C)
 	local T = {}
@@ -18,6 +18,22 @@ return function(C)
 
 	function T.isValidSteamId64(value)
 		return type(value) == "string" and #value == 17 and value:match("^7656119%d+$") ~= nil
+	end
+
+	-- SteamID64 = 76561197960265728 + account id. The number does not fit a Lua double exactly, but the prefix
+	-- 7656119 is fixed for valid ids, so only the last 10 digits are needed.
+	local ACCOUNT_BASE = 7960265728
+
+	--- Legacy SteamID text (STEAM_0:Y:Z, what ply:SteamID() returns and ULX / ServerGuard ids use) of a SteamID64.
+	function T.legacySteamId(steamId64)
+		if not T.isValidSteamId64(steamId64) then
+			return nil
+		end
+		local account = tonumber(steamId64:sub(8)) - ACCOUNT_BASE
+		if account < 0 or account > 4294967295 then
+			return nil
+		end
+		return "STEAM_0:" .. (account % 2) .. ":" .. math.floor(account / 2)
 	end
 
 	--- Whether the template uses any of the given variable names.
@@ -138,6 +154,7 @@ return function(C)
 		return {
 			player_id = id or T.NONE,
 			steamid64 = (isSteam and id) or T.NONE,
+			steamid = (isSteam and T.legacySteamId(id)) or T.NONE,
 			username = (online and online.name) or player or T.NONE,
 			player_name = (online and online.name) or T.NONE,
 			userid = (online and online.userId) or T.NONE,

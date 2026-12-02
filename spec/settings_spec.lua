@@ -57,6 +57,15 @@ describe("connector settings (section 6)", function()
 		assert.are.equal("auto", d.transport)
 		assert.is_false(d.console)
 		assert.is_true(d.keepAwake)
+		assert.are.equal("en", d.language)
+		assert.are.equal("", d.storeUrl)
+	end)
+
+	it("message language is tr or en", function()
+		assert.are.equal("tr", S.language({ language = " TR " }))
+		assert.are.equal("en", S.language({ language = "en" }))
+		assert.are.equal("en", S.language({ language = "de" }))
+		assert.are.equal("en", S.language({}))
 	end)
 
 	it("a pasted token wins over the saved one", function()
@@ -104,8 +113,10 @@ describe("connector files", function()
 
 	it("reads the admin's values and ignores wrong types", function()
 		local fs = Fakes.memoryFs()
-		fs.files["crafter/config.json"] = '{"apiUrl":"https://dev.example.test","onlineOnly":false,"pollIntervalSeconds":"7","console":true,"unknown":1}'
+		fs.files["crafter/config.json"] = '{"apiUrl":"https://dev.example.test","onlineOnly":false,"pollIntervalSeconds":"7","console":true,"language":"tr","storeUrl":"https://store.example.test","unknown":1}'
 		local config = S.loadConfig(fs, "crafter", warn)
+		assert.are.equal("tr", config.language)
+		assert.are.equal("https://store.example.test", config.storeUrl)
 		assert.are.equal("https://dev.example.test", config.apiUrl)
 		assert.is_false(config.onlineOnly)
 		assert.are.equal(10, config.pollIntervalSeconds)

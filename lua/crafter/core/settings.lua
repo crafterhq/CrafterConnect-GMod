@@ -24,6 +24,10 @@ return function(C)
 			console = false,
 			-- sv_hibernate_think 1, so an empty server keeps its timers, HTTP and WebSocket running
 			keepAwake = true,
+			-- Language of command replies and player chat messages: en or tr (logs stay English)
+			language = "en",
+			-- Store website shown by !crafter link (players link Steam there), e.g. https://store.example.com
+			storeUrl = "",
 		}
 	end
 
@@ -67,6 +71,12 @@ return function(C)
 		return delay < 0 and 0 or delay
 	end
 
+	--- Message language: "tr" or "en" (anything else).
+	function S.language(settings)
+		local language = type(settings.language) == "string" and trim(settings.language):lower() or ""
+		return language == "tr" and "tr" or "en"
+	end
+
 	--- A token pasted in the config wins over the one saved by the connect command.
 	function S.resolveToken(configured, saved)
 		if type(configured) == "string" and configured:find("%S") then
@@ -103,6 +113,8 @@ return function(C)
 		{ "transport", "string" },
 		{ "console", "boolean" },
 		{ "keepAwake", "boolean" },
+		{ "language", "string" },
+		{ "storeUrl", "string" },
 	}
 
 	function S.prettyConfig(settings)

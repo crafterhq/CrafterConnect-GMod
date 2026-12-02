@@ -76,13 +76,25 @@ sends before closing; every other close is treated as a network drop (jittered b
 
 ## Commands
 
-All three run on the server console or over RCON only (a player gets "Run this command on the server console").
+Console commands run on the server console or over RCON only (a player gets "Run this command on the server
+console").
 
 | Command | What it does |
 | --- | --- |
 | `crafter_connect <CODE>` | Link this server to a store with a link code from the panel (`XXXX-XXXX`, 15 min, single use). Running it again with a new code relinks; the old token stops working. |
+| `crafter_link <CODE>` | Same as `crafter_connect` |
 | `crafter_status` | Version, linked yes/no, token prefix, transport (`websocket (session …)`, `http long-poll (…)`, `stopped`), WebSocket module, API URL, unconfirmed acks, commands held for offline players |
 | `crafter_reload` | Re-read `data/crafter/config.json` and restart delivery |
+
+Chat commands (`!crafter` or `/crafter`; the line is not shown to other players):
+
+| Chat | Who | What it does |
+| --- | --- | --- |
+| `!crafter` | everyone | Short help: purchases are delivered to the player's Steam account |
+| `!crafter link` | everyone | How to link: sign in with Steam on the store (or link Steam on the store account), with the store address from `storeUrl`. Garry's Mod uses the verified SteamID64 from Steam sign-in, so there is no in-game code for players |
+| `!crafter link <CODE>` | superadmin | Links the server like `crafter_connect <CODE>`; the result goes to that player's chat and the console |
+
+Replies of the console commands and the chat texts follow `language` (`en` or `tr`); logs stay English.
 
 ## Config (`garrysmod/data/crafter/config.json`)
 
@@ -98,6 +110,8 @@ Created with the defaults on first start. Edit it, then run `crafter_reload`.
 | `debug` | `false` | Verbose logs |
 | `transport` | `auto` | `auto`: WebSocket (GWSockets) with HTTP fallback; `http`: HTTP long-poll only |
 | `console` | `false` | Declare the `console` capability so the Crafter panel may run console commands (see below) |
+| `language` | `en` | Language of command replies and chat texts: `en` or `tr` |
+| `storeUrl` | empty | Store address shown by `!crafter link`, e.g. `https://store.example.com` |
 | `keepAwake` | `true` | Sets `sv_hibernate_think 1`. An empty Garry's Mod server hibernates and stops timers, HTTP callbacks and GWSockets callbacks; without this the connector goes silent while nobody is online (no pings, no player-less deliveries) |
 
 Files in `garrysmod/data/crafter/`: `config.json`, `state.json` (server id + token), `executed-commands.txt` (journal).
@@ -117,6 +131,7 @@ by the connector:
 | Variable | Value |
 | --- | --- |
 | `{steamid64}` | Buyer's SteamID64 |
+| `{steamid}` | Buyer's legacy SteamID `STEAM_0:Y:Z` (what `ply:SteamID()` returns; ULX / ServerGuard ids), computed from the SteamID64, so it also works offline |
 | `{player_id}` | Same as `{steamid64}` |
 | `{username}` | Live in-game name if online, otherwise the SteamID64 |
 | `{player_name}` | Live in-game name (the command waits until the player is online) |
@@ -128,6 +143,7 @@ Examples (use the console commands your admin, rank or economy addon really prov
 
 - `say Thanks for supporting the server, {player_name}!`
 - `<your rank addon's console command> {steamid64} vip`
+- `ulx adduserid {steamid} vip` (ULX)
 
 The Source console treats `;` as a command separator, so one product command may run several console commands. A
 value filled in by the connector can never contain `"`, `'`, `;`, `\`, line breaks or control characters

@@ -142,45 +142,55 @@ Connector.delivery = delivery
 
 -- Console commands (server console or RCON only) ------------------------------------------------------------------
 
+local M = include("crafter/gmod/messages.lua")
+Connector.messages = M
+
+local function say(key, ...)
+	return M.text(S.language(settings), key, ...)
+end
+
 local function consoleOnly(ply)
 	if IsValid(ply) then
-		ply:PrintMessage(HUD_PRINTCONSOLE, "[Crafter] Run this command on the server console.\n")
+		ply:PrintMessage(HUD_PRINTCONSOLE, say("console_only") .. "\n")
 		return false
 	end
 	return true
 end
 
-local CONNECT_ERRORS = {
-	link_code_invalid = "The link code is wrong or was already used. Create a new one in the Crafter panel.",
-	link_code_expired = "The link code expired (15 min). Create a new one in the Crafter panel.",
-	plan_limit_reached = "The store's plan does not allow more servers.",
-	game_not_supported = "Garry's Mod is not enabled for this store yet.",
-	plugin_protocol_unsupported = "This connector version is too old. Update it.",
-}
+--- Links the server with a code. reply(text, isError) gets the result lines; the code itself is never logged.
+local function linkServer(code, reply)
+	if not code or code == "" then
+		reply(say("connect_usage"), true)
+		return
+	end
+	reply(say("connect_started"))
+	delivery:connect(code, function(err, result)
+		if err then
+			reply(M.connectError(S.language(settings), err), true)
+			return
+		end
+		reply(say("connect_done", result and result.storeName or "?"))
+	end)
+end
 
-concommand.Add("crafter_connect", function(ply, _, args)
+local function consoleReply(text, isError)
+	if isError then
+		game_adapter.logError(text)
+	else
+		game_adapter.logInfo(text)
+	end
+end
+
+local function connectCommand(ply, _, args)
 	if not consoleOnly(ply) then
 		return
 	end
-	local code = args[1]
-	if not code or code == "" then
-		game_adapter.logWarning("[Crafter] Usage: crafter_connect <CODE> (create the code in the Crafter panel under Servers).")
-		return
-	end
-	game_adapter.logInfo("[Crafter] Linking this server...")
-	delivery:connect(code, function(err)
-		if not err then
-			return
-		end
-		local reason
-		if err.kind == "connect_failed" then
-			reason = CONNECT_ERRORS[err.type] or ("Connect failed (" .. tostring(err.type) .. ").")
-		else
-			reason = "Could not reach the Crafter API (" .. tostring(err.message or err.kind) .. ")."
-		end
-		game_adapter.logError("[Crafter] " .. reason)
-	end)
-end, nil, "Link this server to a Crafter store: crafter_connect <CODE>")
+	linkServer(args[1], consoleReply)
+end
+
+-- crafter_connect is what the panel's connect dialog shows; crafter_link is the same command
+concommand.Add("crafter_connect", connectCommand, nil, "Link this server to a Crafter store: crafter_connect <CODE>")
+concommand.Add("crafter_link", connectCommand, nil, "Same as crafter_connect: crafter_link <CODE>")
 
 concommand.Add("crafter_status", function(ply)
 	if not consoleOnly(ply) then
@@ -188,13 +198,13 @@ concommand.Add("crafter_status", function(ply)
 	end
 	local linked = settings.serverToken ~= nil and settings.serverToken ~= ""
 	local lines = {
-		"[Crafter] Connector " .. C.VERSION .. " for Garry's Mod",
-		"  Linked: " .. (linked and ("yes (token " .. S.tokenPrefix(settings.serverToken) .. ")") or "no"),
-		"  Transport: " .. delivery:transportStatus(),
-		"  WebSocket module: " .. (env.webSocketModule and "GWSockets loaded" or "not installed (HTTP long-poll only)"),
-		"  API: " .. S.normalizedApiUrl(settings),
-		"  Online-only: " .. tostring(settings.onlineOnly) .. ", console: " .. tostring(settings.console == true),
-		"  Unconfirmed acks: " .. delivery:outboxCount() .. ", held for offline players: " .. delivery:heldCount(),
+		say("status_title", C.VERSION),
+		linked and say("status_linked_yes", S.tokenPrefix(settings.serverToken)) or say("status_linked_no"),
+		say("status_transport", delivery:transportStatus()),
+		env.webSocketModule and say("status_ws_loaded") or say("status_ws_missing"),
+		say("status_api", S.normalizedApiUrl(settings)),
+		say("status_options", tostring(settings.onlineOnly), tostring(settings.console == true), S.language(settings)),
+		say("status_queue", delivery:outboxCount(), delivery:heldCount()),
 	}
 	for _, line in ipairs(lines) do
 		game_adapter.logInfo(line)
@@ -206,9 +216,50 @@ concommand.Add("crafter_reload", function(ply)
 		return
 	end
 	reloadSettings()
-	game_adapter.logInfo("[Crafter] Reloaded data/crafter/config.json.")
+	game_adapter.logInfo(say("reloaded"))
 	delivery:start()
 end, nil, "Re-read data/crafter/config.json and restart delivery")
+
+-- Chat: !crafter / !crafter link -----------------------------------------------------------------------------------
+
+local function tell(ply, text)
+	if IsValid(ply) then
+		ply:ChatPrint(text)
+	end
+end
+
+hook.Add("PlayerSay", "Crafter.Connector.Chat", function(ply, text)
+	local parsed = M.parseChat(text)
+	if not parsed then
+		return
+	end
+	if parsed.action == "link" and parsed.code then
+		-- A superadmin may link the server from chat. The line is swallowed so the code is not shown to everyone.
+		if not ply:IsSuperAdmin() then
+			tell(ply, say("chat_not_allowed"))
+			return ""
+		end
+		game_adapter.logInfo("[Crafter] " .. ply:Nick() .. " is linking the server from chat.")
+		tell(ply, say("chat_link_admin"))
+		delivery:connect(parsed.code, function(err, result)
+			if err then
+				consoleReply(M.connectError(S.language(settings), err), true)
+				tell(ply, say("chat_link_admin_failed"))
+				return
+			end
+			tell(ply, say("chat_link_admin_done", result and result.storeName or "?"))
+		end)
+		return ""
+	end
+	if parsed.action == "link" then
+		-- Steam games have no in-game code: the store takes the SteamID64 from Steam sign-in (game-connectors.md 3)
+		local store = type(settings.storeUrl) == "string" and settings.storeUrl:match("^%s*(https?://%S+)%s*$")
+		tell(ply, store and say("chat_link_store", store) or say("chat_link_nostore"))
+		return ""
+	end
+	tell(ply, say("chat_help"))
+	return ""
+end)
 
 -- Hooks ------------------------------------------------------------------------------------------------------------
 

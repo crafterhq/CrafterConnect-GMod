@@ -14,3 +14,6 @@
   across transports, restarts and map changes).
 - Capabilities `players`, `player_online`, `server_status`; `console` only when enabled in `config.json`.
 - `keepAwake` (default on) keeps an empty server's timers running (`sv_hibernate_think 1`).
+- #760: `crafter_link <CODE>` (same as `crafter_connect`), chat `!crafter` / `!crafter link` (how to link Steam on the
+  store, address from the new `storeUrl` key) and `!crafter link <CODE>` for superadmins, English and Turkish command
+  replies and chat texts (`language`: `en` / `tr`), `{steamid}` variable (legacy `STEAM_0:Y:Z`).
