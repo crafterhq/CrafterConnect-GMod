@@ -10,7 +10,29 @@ return function(C)
 	S.TRANSPORT_AUTO = "auto"
 	S.TRANSPORT_HTTP = "http"
 
+	-- Keys a game adds to config.json on top of the shared ones (see S.addKeys)
+	local EXTRA_DEFAULTS = {}
+
+	local function copyValue(value)
+		if type(value) ~= "table" then
+			return value
+		end
+		local copy = {}
+		for k, v in pairs(value) do
+			copy[k] = copyValue(v)
+		end
+		return copy
+	end
+
 	function S.defaults()
+		local defaults = S.baseDefaults()
+		for key, value in pairs(EXTRA_DEFAULTS) do
+			defaults[key] = copyValue(value)
+		end
+		return defaults
+	end
+
+	function S.baseDefaults()
 		return {
 			apiUrl = S.DEFAULT_API_URL,
 			serverToken = "",
@@ -103,7 +125,8 @@ return function(C)
 
 	-- Files ----------------------------------------------------------------------------------------------------------
 
-	local KEYS = {
+	local KEYS
+	KEYS = {
 		{ "apiUrl", "string" },
 		{ "serverToken", "string" },
 		{ "pollIntervalSeconds", "number" },
@@ -117,6 +140,21 @@ return function(C)
 		{ "storeUrl", "string" },
 	}
 
+	--- Game specific config keys: entries { name, type, default } with type "string", "number", "boolean" or
+	--- "table" (a JSON array or object). Call before the first loadConfig; loadConfig keeps and saveConfig writes them.
+	function S.addKeys(entries)
+		for _, entry in ipairs(entries) do
+			local present = false
+			for _, key in ipairs(KEYS) do
+				present = present or key[1] == entry[1]
+			end
+			if not present then
+				KEYS[#KEYS + 1] = { entry[1], entry[2] }
+			end
+			EXTRA_DEFAULTS[entry[1]] = copyValue(entry[3])
+		end
+	end
+
 	function S.prettyConfig(settings)
 		local lines = {}
 		for i, entry in ipairs(KEYS) do
@@ -124,6 +162,8 @@ return function(C)
 			local value = settings[key]
 			if entry[2] == "number" then
 				value = math.floor(tonumber(value) or 0)
+			elseif entry[2] == "table" and type(value) == "table" and next(value) == nil then
+				value = C.json.array({})
 			end
 			lines[i] = "  " .. C.json.encode(key) .. ": " .. C.json.encode(value)
 		end

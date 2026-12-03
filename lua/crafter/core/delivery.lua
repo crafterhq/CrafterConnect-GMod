@@ -10,13 +10,14 @@
 -- env (platform layer):
 --   clock() -> ms (monotonic)            unixMs() -> ms (envelope ts)       random() -> [0, 1)
 --   timer(ms, fn)                        http(request, onResponse, onFailure)
+--   noWebSocketReason (optional text for crafter_status when websocket is nil)
 --   websocket(url, headers, handlers) -> socket { open(), write(text), close(), closeNow() } or nil when the
 --     WebSocket module is not installed; handlers: onConnected(), onMessage(text), onError(message),
 --     onDisconnected(reasonOrCode)
 --   fs { read, write, delete, rename, mkdir }
 -- game (adapter):
 --   game, platform, pluginVersion, dataDirectory
---   onlinePlayers() -> { { steamId64, name, userId } }      execute(command) (errors when it fails)
+--   onlinePlayers() -> { { steamId64, name, userId } }      execute(command, onlinePlayer|nil) (errors when it fails)
 --   serverInfo() -> { name, host, port, gameVersion, maxPlayers }
 --   serverStatus() (optional) -> { online, maxPlayers, gameVersion, map, uptimeSeconds, tps }
 --   consoleEnabled() (optional), runConsole(command) -> { lines }
@@ -116,7 +117,7 @@ return function(C)
 				return "http long-poll (transport: http)"
 			end
 			if self.env.websocket == nil then
-				return "http long-poll (GWSockets not installed)"
+				return "http long-poll (" .. (self.env.noWebSocketReason or "GWSockets not installed") .. ")"
 			end
 			if self.nextProbeAt then
 				local minutes = math.ceil((self.nextProbeAt - self:now()) / 60000)
@@ -457,6 +458,10 @@ return function(C)
 			if not err then
 				self.httpBackoffMs = 0
 				delay = self.api.lastNextPollMs or 0
+				if self.lastPollWait == 0 then
+					-- No long poll: pace the loop by pollIntervalSeconds
+					delay = math.max(delay, S.effectivePollSeconds(settings) * 1000)
+				end
 			elseif err.kind == "revoked" then
 				self.httpRunning = false
 				return self:revoke()
@@ -500,7 +505,13 @@ return function(C)
 					end
 				end
 			end
-			self.api:poll(filter, self.options.longPollWaitSeconds, function(err, commands)
+			-- settings.pollWaitSeconds (optional): 0 polls without waiting, every pollIntervalSeconds
+			local wait = tonumber(settings.pollWaitSeconds)
+			if wait == nil then
+				wait = self.options.longPollWaitSeconds
+			end
+			self.lastPollWait = wait
+			self.api:poll(filter, wait, function(err, commands)
 				if err then
 					return done(err)
 				end
@@ -725,7 +736,7 @@ return function(C)
 			return false, false
 		end
 
-		local ok = pcall(self.game.execute, rendered)
+		local ok = pcall(self.game.execute, rendered, player)
 		if not ok then
 			-- Logged by id only: the command may contain player data
 			self:nack(id, "command_failed")
