@@ -1,7 +1,45 @@
-# Crafter Connector for Garry's Mod
+# CrafterConnect for Garry's Mod
 
-Delivers Crafter store purchases to a Garry's Mod server. Protocol: backend `docs/architecture/game-connectors.md`
-(catalog game `gmod`, platform `gmod`, identity type `steam64`; backend flag `GAME_CONNECTOR_GMOD`). Transport:
+Crafter store connector for Garry's Mod (GLua addon). It delivers purchases from your [Crafter](https://crafter.net.tr) store to
+your game server in real time over WebSocket (automatic HTTP long-poll fallback), with online-only delivery and
+exactly-once command execution.
+
+**Requires:** Garry's Mod dedicated server.
+
+## Install
+
+Download the files from [GitHub Releases](https://github.com/crafterhq/CrafterConnect-GMod/releases/latest):
+
+| File | Where it goes |
+| :-- | :-- |
+| `crafter-connector-gmod-1.0.0.zip` | unzip into `garrysmod/addons/` (creates `crafter_connector/`) |
+
+## Connect
+
+1. In the Crafter panel open **Servers → Connect server**, choose Garry's Mod and copy the link code (`XXXX-XXXX`, valid
+   15 minutes, single use).
+2. Run on the **server console** (not in game):
+
+   ```
+   crafter_connect XXXX-XXXX
+   ```
+
+3. `crafter_status` shows whether the server is linked and which transport it uses. The server token is stored locally;
+   keep that file private.
+
+Config file: `garrysmod/data/crafter/config.json`. Every key is described under *Config* below.
+
+## Links
+
+- Documentation: https://docs.crafter.net.tr/en/guide/game-servers/gmod
+- Support and store: https://crafter.net.tr
+- Releases: https://github.com/crafterhq/CrafterConnect-GMod/releases
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- License: [MIT](LICENSE)
+
+---
+
+Delivers Crafter store purchases to a Garry's Mod server. Protocol: Crafter game connector protocol 3. Transport:
 **WebSocket protocol 3** (section 9) through the GWSockets binary module when it is installed, with automatic
 **HTTP long-poll fallback** (sections 4.3-4.5) through Garry's Mod's built-in `HTTP()`. Without GWSockets the
 connector runs HTTP long-poll only; deliveries work the same, they just arrive through the long poll (usually within
@@ -16,9 +54,9 @@ Server-side GLua only: nothing is sent to clients, no Workshop download is neede
 - Outbound HTTPS (and `wss://` on the same host for the WebSocket) to the Crafter API.
 - Optional but recommended: **GWSockets** (see below).
 
-## Install
+## Install in detail
 
-1. Take `crafter-connector-gmod-<version>.zip` from the CI artifact (`connectors/gmod/`).
+1. Take `crafter-connector-gmod-<version>.zip` from the latest GitHub release.
 2. Unzip it into `garrysmod/addons/`, so that you have `garrysmod/addons/crafter_connector/addon.json` and
    `garrysmod/addons/crafter_connector/lua/...`.
 3. (Optional) Install GWSockets (next section).
@@ -217,37 +255,3 @@ id and reason, never with the full command.
 JSON: decoding uses `util.JSONToTable` in Garry's Mod (key conversions off, so ids stay strings) and the bundled
 decoder in tests; encoding always uses the bundled encoder because `util.TableToJSON` writes an empty table as `[]`
 and protocol 3 needs objects (`"data": {}`).
-
-CI (`azure-pipelines.yml`) runs `gmod/ci/test.sh` in the official `ubuntu:24.04` image: installs Lua 5.1, LuaJIT,
-LuaRocks and busted 2.2.0, runs the suite under LuaJIT and Lua 5.1 (JUnit results), and packages
-`crafter-connector-gmod-<version>.zip`.
-
-## Manual smoke test (dev environment)
-
-Server (Linux, SteamCMD):
-
-```
-steamcmd +force_install_dir ~/gmod +login anonymous +app_update 4020 validate +quit
-# x86-64 branch instead: +app_update 4020 -beta x86-64 validate
-cd ~/gmod && ./srcds_run -game garrysmod -console -port 27015 +maxplayers 16 +gamemode sandbox +map gm_construct
-# x86-64 branch: ./srcds_run_x64 ...
-```
-
-Rough sizing for a test server: 2 vCPU, 2 GB RAM (sandbox needs well under 1 GB; DarkRP with many addons 2-4 GB),
-about 10 GB free disk for the install plus Workshop content. Open UDP/TCP 27015 only if you join from outside.
-
-1. Install the addon (and GWSockets for the WebSocket path), set `"apiUrl"` in `data/crafter/config.json` to the dev
-   API, `crafter_reload`.
-2. Dev backend: `GAME_CONNECTOR_GMOD=on`. Create a link code for Garry's Mod in the dev panel, run
-   `crafter_connect <CODE>`; expect the linked line and `Connected over WebSocket`. `crafter_status` shows the session.
-3. Create a product with the command `say Crafter test {player_name} {steamid64}`, buy it with a Steam-linked store
-   account while online: the chat shows the line, the panel shows the order delivered.
-4. Buy again while offline: nothing runs; join the server: it runs within a second (online-only push).
-5. `changelevel gm_flatgrass` while a purchase is pending: after the map change the command runs once
-   (`executed-commands.txt` keeps the id; no second run).
-6. Remove GWSockets (or set `"transport": "http"`), restart: deliveries still work through HTTP long-poll.
-7. With GWSockets back and the server running, block `wss://` (e.g. a proxy without WebSocket): after three failed
-   handshakes the console shows the HTTP fallback warning; unblock and within 5 minutes `WebSocket is back`.
-8. Empty server for 10 minutes: the panel keeps the server online (pings continue thanks to `keepAwake`).
-9. Reconnect the server in the panel with a new code: the old process logs the revoked-token line once and stops.
-10. Check `console.log` / the console: no full token anywhere, only `cct_xxxx…`.

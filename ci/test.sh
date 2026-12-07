@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Garry's Mod connector CI (azure-pipelines.yml): installs Lua 5.1, LuaJIT and busted in the official ubuntu image,
+# Garry's Mod connector CI (GitHub Actions): installs Lua 5.1, LuaJIT and busted on the Ubuntu runner,
 # runs the busted suite under LuaJIT (the Garry's Mod runtime) and Lua 5.1, writes JUnit results and packages the
 # release zip. Usage (as root, from gmod/): ci/test.sh <output dir>
 set -euo pipefail
